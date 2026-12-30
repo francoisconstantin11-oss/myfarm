@@ -61,6 +61,7 @@ pub const STATUTS_VALIDATION: &[&str] = &["en attente", "validé", "rejeté"];
 pub const TYPES_OPERATION: &[&str] = &[
     "semis",
     "germination",
+    "déplacement",
     "repiquage",
     "récolte",
     "arrachage",

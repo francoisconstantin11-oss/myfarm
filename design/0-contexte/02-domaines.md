@@ -55,7 +55,7 @@ Structure physique de la serre et occupation des emplacements.
 **Entités :**
 - **Bac** — 3 bacs de 100 × 40 cm (B1…B3). Découpé en **zones dynamiques** (créées / découpées librement par l'utilisateur) pour accueillir différentes variétés.
 - **Tour** — 12 tours de 9 godets (T1…T12) ; chaque tour se termine en base par un **seau** (S1…S12, un par tour).
-- **Plateau de semis** — plateau de 24 alvéoles (6 × 4), chacune accueillant un Easyplug. **8 plateaux** (P1…P8), **extensibles** au fil du temps ; le **numéro est persistant** en cas de remplacement (le nouveau plateau reprend le même numéro). **Réutilisable** : libéré lorsque les plants sont transférés vers les emplacements de croissance, puis réutilisé pour de nouveaux semis.
+- **Plateau de semis** — plateau de 24 alvéoles (6 × 4), chacune accueillant un Easyplug. **8 plateaux** (P1…P8), **extensibles** au fil du temps ; le **numéro est persistant** en cas de remplacement (le nouveau plateau reprend le même numéro). **Réutilisable** : libéré lorsque tous ses plants sont transférés (repiquage ou déplacement vers un autre plateau), puis réutilisé pour de nouveaux semis.
 - **Placement du plateau** — position physique d'un plateau de semis : **lieu** (serre / maison) et **exposition** (noir / lumière). Le placement dépend de la variété et du stade de pousse (germination, premières feuilles) ; il est **suggéré par l'application** (éclairage de germination de la variété + stade de pousse) et **validé par l'utilisateur**.
 - **Emplacement** — unité de position, modélisée comme une **entité unifiée avec un type** : **godet** (alvéole d'une tour, 1 plant), **seau** (base de tour, S1…S12, plusieurs plants), **alvéole** (cellule d'un plateau, avec son Easyplug), **zone de bac** (subdivision dynamique d'un bac, **nom** + **ordre**, pas de géométrie, plusieurs plants). Un emplacement est un **conteneur** pouvant accueillir **0 à N plants** ; **capacité maximale** : godet = 1, autres = **illimitée**. L'occupation est la liste des plants / groupes dont l'emplacement courant est cet emplacement.
 
@@ -79,12 +79,12 @@ Cycle de vie d'un plant, de sa création (semis ou achat) à son arrachage.
   - *Achat* : plant acheté directement (fournisseur, référence, date d'achat, variété) — issu d'un *Achat à réaliser* (domaine Achat) ou d'une saisie manuelle.
 - **État du plant** — **liste contrôlée** (pas d'entité dédiée) : semé, germé, en croissance, récoltable, en production de graines, arraché ; l'**historique des transitions datées** est conservé sur le plant / groupe. (La récolte est un événement, pas un état : après une récolte successive le plant reste *récoltable* ; après la récolte finale il passe à *arraché*. Un plant acheté démarre directement à l'état *en croissance*, sans passer par *semé* ni *germé*. Le plant reste à l'état *germé* sur le plateau jusqu'à la présence de 4 feuilles, puis est repiqué. Un plant *en croissance* ou *récoltable* **sélectionné pour la production de graines** passe à l'état *en production de graines*. Pour un **groupe de plants** (semis direct), les états sont les mêmes mais sans repiquage : *germé* → *en croissance* immédiatement après la germination.) Le passage à l'état *récoltable* est **manuel** (décision de l'utilisateur).
 - **Plant de production de graines** — plant sélectionné et conservé plus longtemps pour produire des graines ; prolonge son cycle et l'occupation de son emplacement. Modélisé par un **flag** sur le plant (pas de sous-type).
-- **Mouvement** — changement d'emplacement (repiquage) avec date.
+- **Mouvement** — changement d'emplacement (repiquage ou déplacement entre plateaux) avec date.
 
 **Responsabilités :**
 - Suivre les plants en **deux modes** : **individuel** (semis en plateau, achat) et **par groupe** (semis direct en zone de bac / seau).
 - Suivre l'état courant et l'historique de chaque plant (ou groupe de plants).
-- Gérer les déplacements entre emplacements (repiquage) — concerne les plants individuels.
+- Gérer les déplacements entre emplacements (déplacement entre plateaux, repiquage) — concerne les plants individuels.
 - Lier un plant à son origine (lot de graines pour un semis, ou achat pour un plant acheté).
 - Identifier les plants sélectionnés pour la production de graines (conservation prolongée).
 

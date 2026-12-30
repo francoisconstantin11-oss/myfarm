@@ -76,6 +76,7 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
     )?;
 
     if already_initialized {
+        ensure_journal_deplacement_migration(conn)?;
         return Ok(());
     }
 
@@ -86,6 +87,49 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+/// Ensures existing `journal_operations` tables accept `'déplacement'` in their CHECK constraint.
+fn ensure_journal_deplacement_migration(conn: &Connection) -> AppResult<()> {
+    let ddl: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='journal_operations'",
+            [],
+            |row| row.get(0),
+        )
+        .ok();
+
+    let Some(table_sql) = ddl else {
+        return Ok(());
+    };
+    if table_sql.contains("'déplacement'") {
+        return Ok(());
+    }
+
+    with_savepoint(conn, "sp_mig_journal_deplacement", |tx| {
+        tx.execute_batch(
+            r#"
+            CREATE TABLE `journal_operations_new` (
+                `id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` text NOT NULL,
+                `type_operation` text NOT NULL,
+                `details` text,
+                `resultat` text,
+                `operation_source` text,
+                `created_at` text NOT NULL,
+                CONSTRAINT "chk_journal_type_operation" CHECK("type_operation" IN ('semis', 'germination', 'déplacement', 'repiquage', 'récolte', 'arrachage', 'production de graines', 'achat', 'maintenance', 'distribution d''alimentation', 'apport de sels minéraux', 'mesure d''eau', 'note libre'))
+            );
+            INSERT INTO `journal_operations_new` (`id`, `date`, `type_operation`, `details`, `resultat`, `operation_source`, `created_at`)
+            SELECT `id`, `date`, `type_operation`, `details`, `resultat`, `operation_source`, `created_at`
+            FROM `journal_operations`;
+            DROP TABLE `journal_operations`;
+            ALTER TABLE `journal_operations_new` RENAME TO `journal_operations`;
+            CREATE INDEX `idx_journal_operations_date` ON `journal_operations` (`date`);
+            CREATE INDEX `idx_journal_operations_type` ON `journal_operations` (`type_operation`);
+            "#,
+        )?;
+        Ok(())
+    })
 }
 
 /// Performs a hot consistent SQLite backup (WAL-safe) and rotates old backups.

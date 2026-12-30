@@ -1824,6 +1824,191 @@ pub fn enregistrer_repiquage(
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DeplacerPlantPlateauInput {
+    pub alveole_destination_id: i64,
+    pub date: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeplacementPlateauResult {
+    pub plant: PlantRecord,
+    pub mouvement: MouvementRecord,
+    pub plateau_origine_id: i64,
+    pub plateau_destination_id: i64,
+    pub statut_plateau_origine: String,
+    pub statut_plateau_destination: String,
+    pub plateau_origine_libere: bool,
+    pub journal_entry: JournalOperationRecord,
+}
+
+/// F-PL-11 — Déplacer un plant (avec son Easyplug) d'une alvéole d'un plateau de semis
+/// vers une alvéole disponible d'un autre plateau, sans modifier son état ni consommer d'Easyplug.
+pub fn deplacer_plant_plateau(
+    conn: &Connection,
+    plant_id: i64,
+    input: DeplacerPlantPlateauInput,
+) -> AppResult<DeplacementPlateauResult> {
+    let date = match input.date {
+        Some(d) => {
+            validate_iso_date(&d)?;
+            d
+        }
+        None => today_iso(),
+    };
+
+    with_savepoint(conn, "sp_deplacer_plateau", |tx| {
+        let existing = tx
+            .query_row(
+                "SELECT id, variete_id, origine, lot_graines_id, date_semis, nombre_graines,
+                        fournisseur_id, reference_fournisseur, date_achat, emplacement_id,
+                        etat, production_graines, date_cible_germination, date_cible_recolte, date_arrachage
+                 FROM plant WHERE id = ?1",
+                params![plant_id],
+                map_plant,
+            )
+            .optional()?
+            .ok_or_else(|| AppError::not_found(format!("Plant introuvable (id={plant_id}).")))?;
+
+        if existing.etat != "semé" && existing.etat != "germé" {
+            return Err(AppError::invalid_transition(
+                format!(
+                    "Impossible de déplacer le plant #{plant_id} d'un plateau à un autre : l'état doit être « semé » ou « germé » (état courant : « {} »).",
+                    existing.etat
+                ),
+                Some(json!({ "plantId": plant_id, "etatCourant": existing.etat })),
+            ));
+        }
+
+        if existing.emplacement_id == input.alveole_destination_id {
+            return Err(AppError::validation(format!(
+                "L'alvéole de destination (#{}) est identique à l'emplacement actuel du plant.",
+                input.alveole_destination_id
+            )));
+        }
+
+        let emp_orig: (String, Option<i64>) = tx
+            .query_row(
+                "SELECT type, plateau_id FROM emplacement WHERE id = ?1",
+                params![existing.emplacement_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| {
+                AppError::not_found(format!(
+                    "Emplacement d'origine introuvable (id={}).",
+                    existing.emplacement_id
+                ))
+            })?;
+
+        if emp_orig.0 != "alvéole" {
+            return Err(AppError::validation(
+                "Le déplacement entre plateaux ne s'applique qu'à un plant actuellement situé dans une alvéole de plateau de semis.",
+            ));
+        }
+        let plateau_origine_id = emp_orig.1.ok_or_else(|| {
+            AppError::validation("L'alvéole d'origine n'est rattachée à aucun plateau de semis.")
+        })?;
+
+        let check_dest =
+            verifier_capacite_emplacement(tx, input.alveole_destination_id, 1, true)?;
+        if check_dest.emplacement.emp_type != "alvéole" {
+            return Err(AppError::validation(format!(
+                "L'emplacement de destination #{} n'est pas une alvéole de plateau (type reçu : {}).",
+                input.alveole_destination_id, check_dest.emplacement.emp_type
+            )));
+        }
+        let plateau_destination_id = check_dest.emplacement.plateau_id.ok_or_else(|| {
+            AppError::validation(format!(
+                "L'alvéole de destination #{} n'est rattachée à aucun plateau de semis.",
+                input.alveole_destination_id
+            ))
+        })?;
+
+        let var_nom: String = tx
+            .query_row(
+                "SELECT nom FROM variete WHERE id = ?1",
+                params![existing.variete_id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_else(|| format!("variété #{}", existing.variete_id));
+
+        let emp_map = construire_emplacements_map(
+            tx,
+            Some(&[existing.emplacement_id, input.alveole_destination_id]),
+        )?;
+        let orig_libelle = emp_map
+            .get(&existing.emplacement_id)
+            .map(|e| e.libelle.clone())
+            .unwrap_or_else(|| format!("#{}", existing.emplacement_id));
+        let dest_libelle = emp_map
+            .get(&input.alveole_destination_id)
+            .map(|e| e.libelle.clone())
+            .unwrap_or_else(|| format!("#{}", input.alveole_destination_id));
+
+        let mouv = tx.query_row(
+            "INSERT INTO mouvement (plant_id, date, emplacement_origine_id, emplacement_destination_id)
+             VALUES (?1, ?2, ?3, ?4)
+             RETURNING id, plant_id, date, emplacement_origine_id, emplacement_destination_id",
+            params![
+                existing.id,
+                &date,
+                existing.emplacement_id,
+                input.alveole_destination_id
+            ],
+            map_mouvement,
+        )?;
+
+        let updated = tx.query_row(
+            "UPDATE plant SET emplacement_id = ?1 WHERE id = ?2
+             RETURNING id, variete_id, origine, lot_graines_id, date_semis, nombre_graines,
+                       fournisseur_id, reference_fournisseur, date_achat, emplacement_id,
+                       etat, production_graines, date_cible_germination, date_cible_recolte, date_arrachage",
+            params![input.alveole_destination_id, existing.id],
+            map_plant,
+        )?;
+
+        let statut_plateau_origine = calculer_statut_plateau(tx, plateau_origine_id)?;
+        let statut_plateau_destination = calculer_statut_plateau(tx, plateau_destination_id)?;
+        let plateau_origine_libere = statut_plateau_origine == "disponible";
+
+        let res_txt = if plateau_origine_libere {
+            format!(
+                "État inchangé : {} ; plateau #{} libéré (disponible)",
+                updated.etat, plateau_origine_id
+            )
+        } else {
+            format!("État inchangé : {}", updated.etat)
+        };
+
+        let journal_entry = enregistrer_operation(
+            tx,
+            &date,
+            "déplacement",
+            Some(&format!(
+                "Déplacement du plant #{} ({var_nom}) : {orig_libelle} → {dest_libelle}",
+                existing.id
+            )),
+            Some(&res_txt),
+            Some(&format!("plant:{}", existing.id)),
+        )?;
+
+        Ok(DeplacementPlateauResult {
+            plant: updated,
+            mouvement: mouv,
+            plateau_origine_id,
+            plateau_destination_id,
+            statut_plateau_origine,
+            statut_plateau_destination,
+            plateau_origine_libere,
+            journal_entry,
+        })
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChangerEtatInput {
     pub nouvel_etat: String,
     pub date: Option<String>,

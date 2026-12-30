@@ -423,7 +423,7 @@ CREATE TABLE `journal_operations` (
 	`resultat` text,
 	`operation_source` text,
 	`created_at` text NOT NULL,
-	CONSTRAINT "chk_journal_type_operation" CHECK("type_operation" IN ('semis', 'germination', 'repiquage', 'récolte', 'arrachage', 'production de graines', 'achat', 'maintenance', 'distribution d''alimentation', 'apport de sels minéraux', 'mesure d''eau', 'note libre'))
+	CONSTRAINT "chk_journal_type_operation" CHECK("type_operation" IN ('semis', 'germination', 'déplacement', 'repiquage', 'récolte', 'arrachage', 'production de graines', 'achat', 'maintenance', 'distribution d''alimentation', 'apport de sels minéraux', 'mesure d''eau', 'note libre'))
 );
 --> statement-breakpoint
 CREATE INDEX `idx_journal_operations_date` ON `journal_operations` (`date`);--> statement-breakpoint

@@ -8,7 +8,7 @@ Documentation des fonctions de l'application, par domaine : 8 fichiers de domain
 |---|---|---|---|
 | `01-cultures-semences.md` | Cultures & Semences | `F-CS` | 10 |
 | `02-emplacements.md` | Emplacements | `F-EM` | 4 |
-| `03-plants.md` | Plants | `F-PL` | 10 |
+| `03-plants.md` | Plants | `F-PL` | 11 |
 | `04-recoltes.md` | Récoltes | `F-RE` | 5 |
 | `05-taches.md` | Tâches | `F-TA` | 10 |
 | `06-planification.md` | Planification | `F-PA` | 11 |

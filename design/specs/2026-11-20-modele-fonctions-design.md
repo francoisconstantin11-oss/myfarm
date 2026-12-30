@@ -147,7 +147,7 @@ Légende des rôles : `C` = création, `L` = lecture, `E` = écriture, `S` = sup
 | F-EM-03 | Gérer le placement des plateaux | Semis, Germination | Placement du plateau (C/E), Plateau de semis (L), Variété (L) | v1 |
 | F-EM-04 | Consulter l'occupation des emplacements | — | Emplacement (L), Plant (L), Groupe de plants (L), Placement du plateau (L) | v1 |
 
-### 03 — Domaine Plants (F-PL) — 10 fonctions
+### 03 — Domaine Plants (F-PL) — 11 fonctions
 
 | Id | Fonction | Processus | Entités (rôles) | Statut |
 |---|---|---|---|---|
@@ -161,6 +161,7 @@ Légende des rôles : `C` = création, `L` = lecture, `E` = écriture, `S` = sup
 | F-PL-08 | Enregistrer l'arrachage | Arrachage | Plant (E), Groupe de plants (E), Emplacement (E) | v1 |
 | F-PL-09 | Enregistrer l'achat de plants (création des plants) | Achat de plants | Plant (C), Emplacement (E), Fournisseur (L) | v1 |
 | F-PL-10 | Consulter les plants et groupes | — | Plant (L), Groupe de plants (L), Emplacement (L), Mouvement (L) | v1 |
+| F-PL-11 | Déplacer un plant d'un plateau à un autre | Semis | Plant (E), Mouvement (C), Emplacement (E), Plateau de semis (L/E) | v1 |
 
 ### 04 — Domaine Récoltes (F-RE) — 5 fonctions
 
@@ -225,9 +226,9 @@ Légende des rôles : `C` = création, `L` = lecture, `E` = écriture, `S` = sup
 
 > **Fonctions assistées par IA** (`ia: oui`) : F-CS-06, F-PA-03.
 
-> **Journal des opérations** : chaque fonction opérationnelle (F-PL-01…09, F-RE-01/02, F-AC-01/02, F-TA-03/05/06/07/08, F-CS-08) déclare `Journal des opérations` en rôle `écriture` (journalisation automatique des opérations).
+> **Journal des opérations** : chaque fonction opérationnelle (F-PL-01…09, F-PL-11, F-RE-01/02, F-AC-01/02, F-TA-03/05/06/07/08, F-CS-08) déclare `Journal des opérations` en rôle `écriture` (journalisation automatique des opérations).
 
-**Total : 57 fonctions** (55 v1 + 2 hors v1 : F-RE-05, F-TR-04).
+**Total : 58 fonctions** (56 v1 + 2 hors v1 : F-RE-05, F-TR-04).
 
 ## 6. Script de vérification
 

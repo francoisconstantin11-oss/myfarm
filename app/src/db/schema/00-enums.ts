@@ -143,6 +143,7 @@ export type StatutValidation = (typeof STATUTS_VALIDATION)[number];
 export const TYPES_OPERATION = [
   "semis",
   "germination",
+  "déplacement",
   "repiquage",
   "récolte",
   "arrachage",

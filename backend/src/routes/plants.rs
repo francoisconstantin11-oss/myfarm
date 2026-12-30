@@ -20,6 +20,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/plants/{id}/germination", post(post_plant_germination))
         .route("/api/plants/{id}/scinder", post(post_plant_scinder))
         .route(
+            "/api/plants/{id}/deplacer-plateau",
+            post(post_plant_deplacer_plateau),
+        )
+        .route(
             "/api/plants/{id}/repiquer",
             get(get_plant_repiquer).post(post_plant_repiquer),
         )
@@ -119,6 +123,17 @@ async fn post_plant_scinder(
     let conn = lock_db(&state)?;
     let res = pl::scinder_plant(&conn, parse_id(&id, "de plant")?, input)?;
     Ok((StatusCode::CREATED, Json(serde_json::to_value(res)?)))
+}
+
+async fn post_plant_deplacer_plateau(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> AppResult<Json<Value>> {
+    let input: pl::DeplacerPlantPlateauInput = serde_json::from_value(body)?;
+    let conn = lock_db(&state)?;
+    let res = pl::deplacer_plant_plateau(&conn, parse_id(&id, "de plant")?, input)?;
+    Ok(Json(serde_json::to_value(res)?))
 }
 
 async fn get_plant_repiquer(

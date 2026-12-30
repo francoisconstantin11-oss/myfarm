@@ -76,6 +76,11 @@ const TYPE_OPERATION_STYLES: Record<
     dot: "bg-[var(--color-eau)]",
     label: "Germination",
   },
+  déplacement: {
+    badge: "border-indigo-300 bg-indigo-50 text-indigo-900",
+    dot: "bg-indigo-500",
+    label: "Déplacement",
+  },
   repiquage: {
     badge:
       "border-[var(--color-pousse)]/40 bg-[var(--color-pousse-light)] text-[#2B6624]",

@@ -61,6 +61,7 @@ contextualisée à la serre aquaponique.
 | Semis direct | Semis réalisé **directement** dans l'emplacement de croissance (zone de bac ou seau), sans passer par un plateau ; les plants sont suivis **par groupe**, nombre de graines approximatif. |
 | Groupe de plants | Ensemble de plants issus d'un semis direct, suivi comme un « lot » (pas individuellement) : culture/variété, emplacement, nombre de graines approximatif, état. |
 | Repiquage | Transfert d'un plant d'un emplacement à un autre (ex. plateau → godet). Peut être un repiquage d'un plug vers un autre plug en cas de germination multiple. |
+| Déplacement entre plateaux | Transfert d'un plant (avec son Easyplug) d'une alvéole de plateau de semis vers une autre alvéole disponible (sur le même plateau ou un autre plateau), sans modifier son état (*semé* ou *germé*). |
 | Croissance | Phase de développement du plant entre repiquage et récolte. |
 | Production de graines | Laisser une culture se développer (fleurir, grainer) pour produire des graines, au lieu de la récolter/usuellement. |
 | Plant de production de graines | Plant sélectionné et conservé plus longtemps pour produire des graines ; prolonge l'occupation de son emplacement. |

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   Home,
@@ -25,6 +26,7 @@ import {
   Button,
   Card,
   EmptyState,
+  Modal,
   apiFetch,
   formatDateFr,
   todayIsoClient,
@@ -73,6 +75,76 @@ export function TraysGridView({ plateaux, onMutated }: TraysGridViewProps) {
   const [lieuEdit, setLieuEdit] = useState<Lieu>("serre");
   const [expoEdit, setExpoEdit] = useState<Exposition>("noir");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  // Modale Déplacement entre plateaux (F-PL-11)
+  const [deplacerAlveoleSource, setDeplacerAlveoleSource] =
+    useState<AlveoleOccupationVue | null>(null);
+  const [deplacerPlateauId, setDeplacerPlateauId] = useState<number>(0);
+  const [deplacerAlveoleDestId, setDeplacerAlveoleDestId] = useState<
+    number | null
+  >(null);
+  const [deplacerDate, setDeplacerDate] = useState<string>(todayIsoClient);
+  const [deplacerSubmitting, setDeplacerSubmitting] = useState(false);
+
+  const activeDeplacerPlateau = useMemo(
+    () =>
+      plateaux.find((p) => p.id === deplacerPlateauId) ??
+      activePlateau ??
+      plateaux[0] ??
+      null,
+    [plateaux, deplacerPlateauId, activePlateau],
+  );
+
+  const alveolesDeplacerDest = useMemo<AlveoleOccupationVue[]>(() => {
+    if (!activeDeplacerPlateau) return [];
+    return [...activeDeplacerPlateau.alveoles].sort(
+      (a, b) => a.position - b.position,
+    );
+  }, [activeDeplacerPlateau]);
+
+  const ouvrirDeplacerModal = (alv: AlveoleOccupationVue) => {
+    setDeplacerAlveoleSource(alv);
+    setDeplacerAlveoleDestId(null);
+    setDeplacerDate(todayIsoClient());
+    setDeplacerPlateauId(activePlateau?.id ?? plateaux[0]?.id ?? 0);
+  };
+
+  const handleConfirmerDeplacement = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!deplacerAlveoleSource?.plantActif || !deplacerAlveoleDestId) {
+      toast.warning("Sélectionne une alvéole libre sur le plateau de destination.");
+      return;
+    }
+    setDeplacerSubmitting(true);
+    try {
+      const res = await apiFetch<{ plateauOrigineLibere?: boolean }>(
+        `/api/plants/${deplacerAlveoleSource.plantActif.id}/deplacer-plateau`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            alveoleDestinationId: deplacerAlveoleDestId,
+            date: deplacerDate,
+          }),
+        },
+      );
+      toast.success(
+        res.plateauOrigineLibere
+          ? `${deplacerAlveoleSource.plantActif.varieteNom} déplacé vers ${activeDeplacerPlateau?.numero ?? "le nouveau plateau"} ! ${activePlateau?.numero ?? "Le plateau d'origine"} est désormais libre.`
+          : `${deplacerAlveoleSource.plantActif.varieteNom} déplacé vers ${activeDeplacerPlateau?.numero ?? "le nouveau plateau"}.`,
+      );
+      setDeplacerAlveoleSource(null);
+      setDeplacerAlveoleDestId(null);
+      await onMutated?.();
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Impossible de déplacer ce plant vers un autre plateau.",
+      );
+    } finally {
+      setDeplacerSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (!activePlateau) return;
@@ -558,6 +630,18 @@ export function TraysGridView({ plateaux, onMutated }: TraysGridViewProps) {
                       </Link>
                     )}
 
+                    {(selectedAlveole.plantActif.etat === "semé" ||
+                      selectedAlveole.plantActif.etat === "germé") && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => ouvrirDeplacerModal(selectedAlveole)}
+                        icon={<ArrowLeftRight className="h-4 w-4" />}
+                      >
+                        Déplacer
+                      </Button>
+                    )}
+
                     <Button
                       variant="ghost"
                       size="sm"
@@ -582,6 +666,172 @@ export function TraysGridView({ plateaux, onMutated }: TraysGridViewProps) {
           </div>
         </div>
       )}
+
+      {/* Modale F-PL-11 : Déplacer un plant (même plateau ou autre plateau) */}
+      <Modal
+        open={deplacerAlveoleSource !== null}
+        onClose={() => setDeplacerAlveoleSource(null)}
+        title="Déplacer le plant (alvéole / plateau)"
+        description={
+          deplacerAlveoleSource?.plantActif && activePlateau
+            ? `Déplace ${deplacerAlveoleSource.plantActif.varieteNom} (${activePlateau.numero} · A${deplacerAlveoleSource.position}) avec son Easyplug vers une autre alvéole libre (même plateau ou autre plateau), sans modifier son état.`
+            : undefined
+        }
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setDeplacerAlveoleSource(null)}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              form="form-trays-deplacer-plateau"
+              variant="primary"
+              size="sm"
+              loading={deplacerSubmitting}
+              disabled={!deplacerAlveoleDestId}
+              icon={<ArrowLeftRight className="h-4 w-4" />}
+            >
+              Confirmer le déplacement
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="form-trays-deplacer-plateau"
+          onSubmit={(e) => void handleConfirmerDeplacement(e)}
+          className="space-y-4"
+        >
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-[var(--color-ink-muted)] uppercase">
+              Plateau de destination
+            </span>
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+              {plateaux.map((p) => {
+                const libres =
+                  (p.nbAlveolesTotal || 24) - p.nbAlveolesOccupees;
+                const isSelected = activeDeplacerPlateau?.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setDeplacerPlateauId(p.id);
+                      setDeplacerAlveoleDestId(null);
+                    }}
+                    className={`flex flex-col items-center rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors ${
+                      isSelected
+                        ? "border-[var(--color-foret)] bg-[var(--color-foret)] text-white"
+                        : "border-[var(--color-border)] bg-white text-[var(--color-ink)] hover:border-[var(--color-foret)]/50"
+                    }`}
+                  >
+                    <span>{p.numero}</span>
+                    <span
+                      className={`text-[10px] font-normal ${
+                        isSelected
+                          ? "text-white/85"
+                          : "text-[var(--color-ink-muted)]"
+                      }`}
+                    >
+                      {libres} libre{libres > 1 ? "s" : ""}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {activeDeplacerPlateau && (
+            <div>
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--color-ink)]">
+                  Grille 6 × 4 — Plateau {activeDeplacerPlateau.numero}
+                </span>
+                <span className="text-[var(--color-ink-muted)]">
+                  {deplacerAlveoleDestId
+                    ? `Alvéole sélectionnée : A${
+                        alveolesDeplacerDest.find(
+                          (a) => a.id === deplacerAlveoleDestId,
+                        )?.position ?? "?"
+                      }`
+                    : "Clique sur une alvéole libre"}
+                </span>
+              </div>
+              <div className="grid grid-cols-6 gap-1.5">
+                {alveolesDeplacerDest.map((alv) => {
+                  const occupee = alv.plantActif !== null;
+                  const selectionnee = deplacerAlveoleDestId === alv.id;
+                  const style = occupee
+                    ? STYLES_ETATS_PLANT[alv.plantActif!.etat]
+                    : STYLES_ETATS_PLANT.libre;
+                  return (
+                    <button
+                      key={alv.id}
+                      type="button"
+                      disabled={occupee}
+                      onClick={() =>
+                        setDeplacerAlveoleDestId(selectionnee ? null : alv.id)
+                      }
+                      className={`flex min-h-[52px] flex-col items-center justify-between rounded-lg border-2 p-1 text-center text-[10px] font-semibold transition-all ${
+                        occupee
+                          ? "cursor-not-allowed opacity-70"
+                          : selectionnee
+                            ? "border-[var(--color-foret)] bg-[var(--color-foret)] text-white"
+                            : "border-dashed border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink-muted)] hover:border-[var(--color-foret)]"
+                      }`}
+                      style={
+                        occupee
+                          ? {
+                              backgroundColor: style.fond,
+                              borderColor: style.couleur,
+                              color: style.texte,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span className="self-start">A{alv.position}</span>
+                      <span className="line-clamp-1">
+                        {occupee
+                          ? abbreviateVariete(alv.plantActif!.varieteNom)
+                          : selectionnee
+                            ? "✓"
+                            : "Libre"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="trays-deplacer-date"
+                className="mb-1 block text-xs font-semibold text-[var(--color-ink-muted)] uppercase"
+              >
+                Date du déplacement
+              </label>
+              <input
+                id="trays-deplacer-date"
+                type="date"
+                required
+                value={deplacerDate}
+                onChange={(e) => setDeplacerDate(e.target.value)}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-ink-muted)]">
+              Le plant conserve son état et aucun nouvel Easyplug n&apos;est
+              consommé.
+            </div>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

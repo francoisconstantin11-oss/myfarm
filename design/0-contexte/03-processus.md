@@ -68,6 +68,20 @@ Certaines variétés sont semées **directement** dans leur emplacement de crois
 
 **Résultat :** Groupe de plants créé à l'état *semé*, emplacement (zone / seau) occupé.
 
+### 1c. Déplacement d'un plant d'un plateau à un autre (ou sur une autre alvéole)
+
+En cours de phase de semis (ou après germination, tant que le plant reste sur plateau), un plant peut être déplacé avec son Easyplug vers une autre alvéole disponible (sur le même plateau ou sur un autre plateau de semis, ex. pour réorganiser un plateau, regrouper des plants partageant le même besoin d'exposition ou libérer un plateau presque vide).
+
+**Étapes :**
+1. Sélectionner le plant à déplacer (situé dans une alvéole d'un plateau de semis, à l'état *semé* ou *germé*).
+2. Choisir le plateau de destination (le même ou un autre) et une alvéole disponible sur ce plateau.
+3. Déplacer le plant avec son Easyplug vers l'alvéole cible (sans consommer de nouvel Easyplug).
+4. Enregistrer le mouvement (date, alvéole d'origine, alvéole de destination), **sans modifier l'état du plant**.
+5. Libérer l'alvéole d'origine et occuper l'alvéole cible.
+6. Si le plateau d'origine (en cas de changement de plateau) n'a plus aucune alvéole occupée, **libérer le plateau** (disponible pour réutilisation).
+
+**Résultat :** Plant déplacé vers l'alvéole cible en conservant son état (*semé* ou *germé*), mouvement tracé, plateau d'origine libéré s'il est désormais vide.
+
 ## 2. Achat de plants
 
 **Déclencheur :** Achat de plants déjà développés (pépinière, jardinerie, etc.), sans passer par un semis — issu d'un *Achat à réaliser* (domaine Achat) ou d'une saisie manuelle.

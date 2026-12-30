@@ -226,6 +226,33 @@ F-PL-10:
       roles: [lecture]
 ```
 
+### F-PL-11 — Déplacer un plant d'un plateau à un autre
+
+```yaml
+F-PL-11:
+  nom: Déplacer un plant d'un plateau à un autre
+  description: Déplacer un plant (avec son Easyplug) d'une alvéole de plateau de semis vers une autre alvéole disponible (sur le même plateau ou un autre plateau) ; enregistrer le mouvement, mettre à jour les emplacements et libérer le plateau d'origine s'il devient vide.
+  domaine: Plants
+  processus: [Semis]
+  entites:
+    - entite: Plant
+      roles: [écriture]
+    - entite: Mouvement
+      roles: [création]
+    - entite: Emplacement
+      roles: [écriture]
+    - entite: Plateau de semis
+      roles: [lecture, écriture]
+    - entite: Journal des opérations
+      roles: [écriture]
+  regles:
+    - Le plant doit être situé dans une alvéole d'un plateau de semis (état semé ou germé).
+    - L'emplacement de destination doit être une autre alvéole disponible (sur le même plateau ou un autre plateau de semis).
+    - L'état du plant n'est pas modifié par le déplacement (contrairement au repiquage).
+    - Aucun nouvel Easyplug n'est consommé (le plug est déplacé avec le plant).
+    - Si le plateau d'origine n'a plus aucune alvéole occupée, il est libéré (statut disponible).
+```
+
 ## Résumé
 
 | Id | Fonction | Processus | Entités (rôles) | Statut |
@@ -240,3 +267,4 @@ F-PL-10:
 | F-PL-08 | Enregistrer l'arrachage | Arrachage | Plant (E), Groupe de plants (E), Emplacement (E), Journal des opérations (E) | v1 |
 | F-PL-09 | Enregistrer l'achat de plants (création des plants) | Achat de plants | Plant (C), Emplacement (E), Fournisseur (L), Journal des opérations (E) | v1 |
 | F-PL-10 | Consulter les plants et groupes | — | Plant (L), Groupe de plants (L), Emplacement (L), Mouvement (L) | v1 |
+| F-PL-11 | Déplacer un plant d'un plateau à un autre | Semis | Plant (E), Mouvement (C), Emplacement (E), Plateau de semis (L/E), Journal des opérations (E) | v1 |

@@ -186,7 +186,7 @@ Groupe de plants:
 
 ```yaml
 Mouvement:
-  description: Changement d'emplacement d'un plant (repiquage), avec date.
+  description: Changement d'emplacement d'un plant (repiquage ou déplacement entre plateaux), avec date.
   champs:
     - nom: plant
       type: référence (Plant)

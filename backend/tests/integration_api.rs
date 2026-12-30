@@ -860,3 +860,256 @@ async fn test_existing_sqlite_db_compatibility() {
         assert_eq!(status, StatusCode::OK, "GET {uri} failed on existing DB: {body}");
     }
 }
+
+#[tokio::test]
+async fn test_deplacer_plant_entre_plateaux_f_pl_11() {
+    let app = create_test_app();
+
+    // Setup variété + lot de graines
+    let (_, cultures) = send_json(&app, Method::GET, "/api/cultures", None).await;
+    let cid = cultures["items"][0]["id"].as_i64().unwrap();
+    let (_, variete) = send_json(
+        &app,
+        Method::POST,
+        "/api/varietes",
+        Some(json!({ "cultureId": cid, "nom": "Tomate Cerise Deplacement" })),
+    )
+    .await;
+    let vid = variete["id"].as_i64().unwrap();
+
+    let (_, fourn) = send_json(
+        &app,
+        Method::POST,
+        "/api/fournisseurs",
+        Some(json!({ "nom": "Fournisseur Deplacement" })),
+    )
+    .await;
+    let fid = fourn["id"].as_i64().unwrap();
+
+    let (_, lot) = send_json(
+        &app,
+        Method::POST,
+        "/api/lots-graines",
+        Some(json!({
+            "varieteId": vid,
+            "origine": "achat",
+            "fournisseurId": fid,
+            "typeSemence": "fertile",
+            "quantiteInitiale": 50,
+            "unite": "graines",
+            "dateAchat": "2026-03-01"
+        })),
+    )
+    .await;
+    let lot_id = lot["id"].as_i64().unwrap();
+
+    // Récupérer les alvéoles de P1 et P2 + un godet
+    let (_, plateaux) = send_json(&app, Method::GET, "/api/plateaux", None).await;
+    let p1_id = plateaux["plateaux"][0]["id"].as_i64().unwrap();
+    let p2_id = plateaux["plateaux"][1]["id"].as_i64().unwrap();
+
+    let (_, emp_p1) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/emplacements?plateauId={p1_id}"),
+        None,
+    )
+    .await;
+    let alv_p1_1 = emp_p1["emplacements"][0]["id"].as_i64().unwrap();
+    let alv_p1_2 = emp_p1["emplacements"][1]["id"].as_i64().unwrap();
+
+    let (_, emp_p2) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/emplacements?plateauId={p2_id}"),
+        None,
+    )
+    .await;
+    let alv_p2_1 = emp_p2["emplacements"][0]["id"].as_i64().unwrap();
+    let alv_p2_2 = emp_p2["emplacements"][1]["id"].as_i64().unwrap();
+
+    let (_, godets_resp) = send_json(&app, Method::GET, "/api/emplacements?type=godet", None).await;
+    let godet1 = godets_resp["emplacements"][0]["id"].as_i64().unwrap();
+
+    // Semer 1 plant sur P1 (alv_p1_1) et 1 plant sur P2 (alv_p2_1)
+    let (status, semis1) = send_json(
+        &app,
+        Method::POST,
+        "/api/plants/semis-plateau",
+        Some(json!({
+            "varieteId": vid,
+            "lotGrainesId": lot_id,
+            "alveoleIds": [alv_p1_1],
+            "nombreGrainesParPlug": 1,
+            "dateSemis": "2026-03-10"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "semis1={semis1}");
+    let plant1_id = semis1["plants"][0]["id"].as_i64().unwrap();
+
+    let (status, semis2) = send_json(
+        &app,
+        Method::POST,
+        "/api/plants/semis-plateau",
+        Some(json!({
+            "varieteId": vid,
+            "lotGrainesId": lot_id,
+            "alveoleIds": [alv_p2_1],
+            "nombreGrainesParPlug": 1,
+            "dateSemis": "2026-03-10"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "semis2={semis2}");
+    let stock_avant = semis2["consommableEasyplug"]["stock"].as_i64().unwrap();
+
+    // Erreur 1 : même alvéole exacte -> 400
+    let (status, err_same_alv) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/deplacer-plateau"),
+        Some(json!({ "alveoleDestinationId": alv_p1_1, "date": "2026-03-11" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "err_same_alv={err_same_alv}");
+
+    // Nominal 1 : déplacer plant1 vers une autre alvéole libre du MÊME plateau (P1·A1 -> P1·A2)
+    let (status, dep_same_plateau) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/deplacer-plateau"),
+        Some(json!({ "alveoleDestinationId": alv_p1_2, "date": "2026-03-11" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "dep_same_plateau={dep_same_plateau}");
+    assert_eq!(dep_same_plateau["plant"]["etat"].as_str().unwrap(), "semé");
+    assert_eq!(dep_same_plateau["plant"]["emplacementId"].as_i64().unwrap(), alv_p1_2);
+    assert_eq!(dep_same_plateau["plateauOrigineId"].as_i64().unwrap(), p1_id);
+    assert_eq!(dep_same_plateau["plateauDestinationId"].as_i64().unwrap(), p1_id);
+    assert_eq!(dep_same_plateau["statutPlateauOrigine"].as_str().unwrap(), "occupé");
+    assert_eq!(dep_same_plateau["plateauOrigineLibere"].as_bool().unwrap(), false);
+
+    // Erreur 2 : alvéole déjà occupée sur P2 -> 409 CAPACITE_DEPASSEE
+    let (status, err_occ) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/deplacer-plateau"),
+        Some(json!({ "alveoleDestinationId": alv_p2_1, "date": "2026-03-12" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "err_occ={err_occ}");
+    assert_eq!(err_occ["erreur"]["code"].as_str().unwrap(), "CAPACITE_DEPASSEE");
+
+    // Erreur 3 : destination non alvéole (godet) -> 400
+    let (status, err_godet) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/deplacer-plateau"),
+        Some(json!({ "alveoleDestinationId": godet1, "date": "2026-03-12" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "err_godet={err_godet}");
+
+    // Nominal 2 : déplacer plant1 (état semé) de P1·A2 vers P2·A2 (libre) -> libère P1
+    let (status, dep) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/deplacer-plateau"),
+        Some(json!({ "alveoleDestinationId": alv_p2_2, "date": "2026-03-12" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "dep={dep}");
+    assert_eq!(dep["plant"]["etat"].as_str().unwrap(), "semé");
+    assert_eq!(dep["plant"]["emplacementId"].as_i64().unwrap(), alv_p2_2);
+    assert_eq!(dep["mouvement"]["emplacementOrigineId"].as_i64().unwrap(), alv_p1_2);
+    assert_eq!(dep["mouvement"]["emplacementDestinationId"].as_i64().unwrap(), alv_p2_2);
+    assert_eq!(dep["plateauOrigineId"].as_i64().unwrap(), p1_id);
+    assert_eq!(dep["plateauDestinationId"].as_i64().unwrap(), p2_id);
+    assert_eq!(dep["statutPlateauOrigine"].as_str().unwrap(), "disponible");
+    assert_eq!(dep["statutPlateauDestination"].as_str().unwrap(), "occupé");
+    assert_eq!(dep["plateauOrigineLibere"].as_bool().unwrap(), true);
+    assert_eq!(dep["journalEntry"]["typeOperation"].as_str().unwrap(), "déplacement");
+
+    // Aucun Easyplug consommé lors du déplacement
+    let (_, consos) = send_json(&app, Method::GET, "/api/consommables", None).await;
+    let easyplug_stock = consos["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["type"].as_str() == Some("easyplug"))
+        .unwrap()["stock"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(easyplug_stock, stock_avant);
+
+    // Vérifier qu'un plant repiqué (en croissance) ne peut plus être déplacé entre plateaux
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/germination"),
+        Some(json!({ "date": "2026-03-15" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/repiquer"),
+        Some(json!({ "emplacementDestinationId": godet1, "date": "2026-03-20" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, err_etat) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/plants/{plant1_id}/deplacer-plateau"),
+        Some(json!({ "alveoleDestinationId": alv_p1_1, "date": "2026-03-21" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "err_etat={err_etat}");
+    assert_eq!(err_etat["erreur"]["code"].as_str().unwrap(), "TRANSITION_INTERDITE");
+}
+
+#[test]
+fn test_migration_journal_deplacement_sur_base_existante() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    // Simuler une ancienne table culture + journal_operations sans 'déplacement'
+    conn.execute_batch(
+        r#"
+        CREATE TABLE `culture` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `nom` text NOT NULL, `unite_recolte` text NOT NULL);
+        CREATE TABLE `journal_operations` (
+            `id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+            `date` text NOT NULL,
+            `type_operation` text NOT NULL,
+            `details` text,
+            `resultat` text,
+            `operation_source` text,
+            `created_at` text NOT NULL,
+            CONSTRAINT "chk_journal_type_operation" CHECK("type_operation" IN ('semis', 'germination', 'repiquage', 'récolte', 'arrachage', 'production de graines', 'achat', 'maintenance', 'distribution d''alimentation', 'apport de sels minéraux', 'mesure d''eau', 'note libre'))
+        );
+        INSERT INTO `journal_operations` (`date`, `type_operation`, `details`, `created_at`)
+        VALUES ('2026-03-01', 'semis', 'Ancienne entrée', '2026-03-01T10:00:00Z');
+        "#,
+    )
+    .unwrap();
+
+    serre_backend::db::apply_migrations(&conn).expect("migration idempotente OK");
+    // Relancer une 2e fois pour vérifier l'idempotence
+    serre_backend::db::apply_migrations(&conn).expect("2e passage idempotent OK");
+
+    // L'ancienne ligne est conservée et 'déplacement' est désormais accepté
+    conn.execute(
+        "INSERT INTO journal_operations (date, type_operation, details, created_at)
+         VALUES ('2026-03-12', 'déplacement', 'P1 · A1 → P2 · A2', '2026-03-12T10:00:00Z')",
+        [],
+    )
+    .expect("insertion type_operation='déplacement' autorisée après migration");
+
+    let count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM journal_operations", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 2);
+}

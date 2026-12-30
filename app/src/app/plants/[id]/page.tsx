@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Calendar,
   Check,
@@ -113,6 +114,14 @@ function PlantDetailContent() {
   const [scinderAlveoleIds, setScinderAlveoleIds] = useState<number[]>([]);
   const [scinderDate, setScinderDate] = useState(todayIsoClient);
   const [scinderConsommerPlug, setScinderConsommerPlug] = useState(true);
+
+  // Modale Déplacement entre plateaux (F-PL-11)
+  const [deplacerModalOpen, setDeplacerModalOpen] = useState(false);
+  const [deplacerPlateauId, setDeplacerPlateauId] = useState<number>(0);
+  const [deplacerAlveoleId, setDeplacerAlveoleId] = useState<number | null>(
+    null,
+  );
+  const [deplacerDate, setDeplacerDate] = useState(todayIsoClient);
 
   // Modale Repiquage (F-PL-05)
   const [repiquerModalOpen, setRepiquerModalOpen] = useState(false);
@@ -273,6 +282,47 @@ function PlantDetailContent() {
     );
   }, [activeScinderPlateau]);
 
+  const ouvrirDeplacerModal = async () => {
+    if (!plant) return;
+    setDeplacerModalOpen(true);
+    setDeplacerAlveoleId(null);
+    setDeplacerDate(todayIsoClient());
+    setPlateauxLoading(true);
+    try {
+      const res = await apiFetch<{ plateaux: PlateauOccupationVue[] }>(
+        "/api/plateaux",
+      );
+      const list = res.plateaux ?? [];
+      setPlateaux(list);
+      const initialId =
+        plant.emplacement.plateauId ?? list[0]?.id ?? 0;
+      setDeplacerPlateauId(initialId);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Impossible de charger les plateaux de semis.",
+      );
+    } finally {
+      setPlateauxLoading(false);
+    }
+  };
+
+  const activeDeplacerPlateau = useMemo(
+    () =>
+      plateaux.find((p) => p.id === deplacerPlateauId) ??
+      plateaux[0] ??
+      null,
+    [plateaux, deplacerPlateauId],
+  );
+
+  const alveolesDeplacer = useMemo<AlveoleOccupationVue[]>(() => {
+    if (!activeDeplacerPlateau) return [];
+    return [...activeDeplacerPlateau.alveoles].sort(
+      (a, b) => a.position - b.position,
+    );
+  }, [activeDeplacerPlateau]);
+
   const emplacementsRepiquageDisponibles = useMemo(() => {
     if (!plant) return [];
     return emplacements
@@ -342,6 +392,42 @@ function PlantDetailContent() {
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Impossible de scinder ce plant.",
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleValiderDeplacementPlateau = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!plant || !deplacerAlveoleId) {
+      toast.warning("Sélectionne une alvéole libre de destination.");
+      return;
+    }
+    setBusyAction("deplacer-plateau");
+    try {
+      const res = await apiFetch<{ plateauOrigineLibere?: boolean }>(
+        `/api/plants/${plant.id}/deplacer-plateau`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            alveoleDestinationId: deplacerAlveoleId,
+            date: deplacerDate,
+          }),
+        },
+      );
+      toast.success(
+        res.plateauOrigineLibere
+          ? `Plant déplacé sur ${activeDeplacerPlateau?.numero ?? "le nouveau plateau"} ! Le plateau d'origine est désormais libre.`
+          : `Plant déplacé sur ${activeDeplacerPlateau?.numero ?? "le nouveau plateau"} (état inchangé).`,
+      );
+      setDeplacerModalOpen(false);
+      await chargerPlant();
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Impossible de déplacer ce plant vers un autre plateau.",
       );
     } finally {
       setBusyAction(null);
@@ -741,14 +827,24 @@ function PlantDetailContent() {
               )}
 
               {peutScinder && (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  onClick={() => void ouvrirScinderModal()}
-                  icon={<GitBranch className="h-4 w-4" />}
-                >
-                  Scinder le plant (germination multiple)
-                </Button>
+                <>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => void ouvrirDeplacerModal()}
+                    icon={<ArrowLeftRight className="h-4 w-4" />}
+                  >
+                    Déplacer (alvéole / plateau)
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => void ouvrirScinderModal()}
+                    icon={<GitBranch className="h-4 w-4" />}
+                  >
+                    Scinder le plant (germination multiple)
+                  </Button>
+                </>
               )}
 
               {plant.etat === "germé" && (
@@ -934,8 +1030,8 @@ function PlantDetailContent() {
                   Mouvements &amp; repiquages
                 </CardTitle>
                 <CardDescription>
-                  Transferts entre emplacements (plateau → godet / seau / zone
-                  de bac).
+                  Transferts entre emplacements (déplacement entre plateaux,
+                  repiquage vers godet / seau / zone de bac).
                 </CardDescription>
               </div>
             </CardHeader>
@@ -1214,6 +1310,179 @@ function PlantDetailContent() {
                   />
                   Consommer 1 Easyplug par nouveau plant
                 </label>
+              </div>
+            </>
+          )}
+        </form>
+      </Modal>
+
+      {/* Modale F-PL-11 : Déplacer vers une autre alvéole / un autre plateau */}
+      <Modal
+        open={deplacerModalOpen}
+        onClose={() => setDeplacerModalOpen(false)}
+        title="Déplacer le plant (alvéole / plateau)"
+        description={`Transfère ${plant.varieteNom} (#${plant.id}) avec son Easyplug depuis ${plant.emplacement.libelle} vers une autre alvéole disponible (même plateau ou autre plateau), sans modifier son état.`}
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setDeplacerModalOpen(false)}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              form="form-deplacer-plateau"
+              variant="primary"
+              size="sm"
+              loading={busyAction === "deplacer-plateau"}
+              disabled={!deplacerAlveoleId}
+              icon={<ArrowLeftRight className="h-4 w-4" />}
+            >
+              Confirmer le déplacement
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="form-deplacer-plateau"
+          onSubmit={handleValiderDeplacementPlateau}
+          className="space-y-4"
+        >
+          {plateauxLoading ? (
+            <div className="h-48 animate-pulse rounded-xl bg-[var(--color-surface)]" />
+          ) : plateaux.length === 0 ? (
+            <EmptyState
+              title="Aucun plateau disponible"
+              description="Ajoute un plateau de semis dans les réglages pour déplacer un plant."
+            />
+          ) : (
+            <>
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--color-ink-muted)] uppercase">
+                  Plateau de destination
+                </span>
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                  {plateaux.map((p) => {
+                    const libres =
+                      (p.nbAlveolesTotal || 24) - p.nbAlveolesOccupees;
+                    const isSelected = activeDeplacerPlateau?.id === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setDeplacerPlateauId(p.id);
+                          setDeplacerAlveoleId(null);
+                        }}
+                        className={`flex flex-col items-center rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors ${
+                          isSelected
+                            ? "border-[var(--color-foret)] bg-[var(--color-foret)] text-white"
+                            : "border-[var(--color-border)] bg-white text-[var(--color-ink)] hover:border-[var(--color-foret)]/50"
+                        }`}
+                      >
+                        <span>{p.numero}</span>
+                        <span
+                          className={`text-[10px] font-normal ${
+                            isSelected
+                              ? "text-white/85"
+                              : "text-[var(--color-ink-muted)]"
+                          }`}
+                        >
+                          {libres} libre{libres > 1 ? "s" : ""}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {activeDeplacerPlateau && (
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[var(--color-ink)]">
+                      Grille 6 × 4 — Plateau {activeDeplacerPlateau.numero}
+                    </span>
+                    <span className="text-[var(--color-ink-muted)]">
+                      {deplacerAlveoleId
+                        ? `Alvéole sélectionnée : A${
+                            alveolesDeplacer.find(
+                              (a) => a.id === deplacerAlveoleId,
+                            )?.position ?? "?"
+                          }`
+                        : "Clique sur une alvéole libre"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {alveolesDeplacer.map((alv) => {
+                      const occupee = alv.plantActif !== null;
+                      const selectionnee = deplacerAlveoleId === alv.id;
+                      const style = occupee
+                        ? STYLES_ETATS_PLANT[alv.plantActif!.etat]
+                        : STYLES_ETATS_PLANT.libre;
+                      return (
+                        <button
+                          key={alv.id}
+                          type="button"
+                          disabled={occupee}
+                          onClick={() =>
+                            setDeplacerAlveoleId(selectionnee ? null : alv.id)
+                          }
+                          className={`flex min-h-[52px] flex-col items-center justify-between rounded-lg border-2 p-1 text-center text-[10px] font-semibold transition-all ${
+                            occupee
+                              ? "cursor-not-allowed opacity-70"
+                              : selectionnee
+                                ? "border-[var(--color-foret)] bg-[var(--color-foret)] text-white"
+                                : "border-dashed border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink-muted)] hover:border-[var(--color-foret)]"
+                          }`}
+                          style={
+                            occupee
+                              ? {
+                                  backgroundColor: style.fond,
+                                  borderColor: style.couleur,
+                                  color: style.texte,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span className="self-start">A{alv.position}</span>
+                          <span className="line-clamp-1">
+                            {occupee
+                              ? abbreviateVariete(alv.plantActif!.varieteNom)
+                              : selectionnee
+                                ? "✓"
+                                : "Libre"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="deplacer-date"
+                    className="mb-1 block text-xs font-semibold text-[var(--color-ink-muted)] uppercase"
+                  >
+                    Date du déplacement
+                  </label>
+                  <input
+                    id="deplacer-date"
+                    type="date"
+                    required
+                    value={deplacerDate}
+                    onChange={(e) => setDeplacerDate(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="flex items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-ink-muted)]">
+                  L&apos;état du plant (« {STYLES_ETATS_PLANT[plant.etat].label} »)
+                  reste inchangé et aucun nouvel Easyplug n&apos;est consommé.
+                </div>
               </div>
             </>
           )}

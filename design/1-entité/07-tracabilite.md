@@ -81,7 +81,7 @@ Indicateur:
 
 ### Type d'opération
 
-- Valeurs : `semis`, `germination`, `repiquage`, `récolte`, `arrachage`, `production de graines`, `achat`, `maintenance`, `distribution d'alimentation`, `apport de sels minéraux`, `mesure d'eau`, `note libre`
+- Valeurs : `semis`, `germination`, `déplacement`, `repiquage`, `récolte`, `arrachage`, `production de graines`, `achat`, `maintenance`, `distribution d'alimentation`, `apport de sels minéraux`, `mesure d'eau`, `note libre`
 
 ## Résumé
 
