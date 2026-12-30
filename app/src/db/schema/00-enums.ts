@@ -1,15 +1,3 @@
-import { sql, type SQL } from "drizzle-orm";
-
-/**
- * Helper pour générer une contrainte SQLite CHECK (`col IN (...)`) avec échappement des apostrophes.
- */
-export function checkIn(columnName: string, values: readonly string[]): SQL {
-  const escaped = values
-    .map((v) => `'${v.replaceAll("'", "''")}'`)
-    .join(", ");
-  return sql.raw(`"${columnName}" IN (${escaped})`);
-}
-
 /**
  * Structures partagées (design/1-entité/README.md)
  */
