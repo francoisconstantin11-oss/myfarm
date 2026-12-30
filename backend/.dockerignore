@@ -1,0 +1,10 @@
+target
+.git
+*.db
+*.db-wal
+*.db-shm
+README.md
+.env
+.env.*
+data
+backups

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Serre Aquaponique MyFarm Passion">
+  <rect width="128" height="128" rx="28" fill="#1F5E3B" />
+  <path d="M24 58 L64 26 L104 58 V98 H24 Z" fill="none" stroke="#F7F9F7" stroke-width="6" stroke-linejoin="round" />
+  <path d="M24 86 H104 V98 H24 Z" fill="#1E88A8" opacity="0.9" />
+  <path d="M64 84 V52" stroke="#52A447" stroke-width="6" stroke-linecap="round" />
+  <path d="M64 66 C52 64 46 56 46 48 C56 48 62 54 64 66 Z" fill="#52A447" />
+  <path d="M64 60 C76 58 82 50 82 42 C72 42 66 48 64 60 Z" fill="#8CD17D" />
+</svg>

@@ -1,0 +1,44 @@
+# Bases de données SQLite locales et sauvegardes
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Variables d'environnement et secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+Caddyfile
+
+# Python (scripts de vérification dans design/tools)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Outils locaux & IDE
+.claude/settings.local.json
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Système d'exploitation
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs et fichiers temporaires
+*.log
+*.tmp
+*.bak

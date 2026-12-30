@@ -1,0 +1,32 @@
+# Dépendances
+node_modules/
+
+# Next.js & TypeScript
+.next/
+out/
+build/
+.turbo/
+next-env.d.ts
+*.tsbuildinfo
+
+# Base SQLite locale & sauvegardes
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite*
+data/backups/
+
+# Environnement & reverse proxy local
+.env
+.env.*
+!.env.example
+Caddyfile
+
+# Tests & couverture
+coverage/
+playwright-report/
+test-results/
+
+# Logs
+*.log
+npm-debug.log*

@@ -1,0 +1,14 @@
+# Fichiers d'environnement réels (conserver uniquement les *.example)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Sauvegardes SQLite de production / recette
+backups/
+*.db
+*.db-wal
+*.db-shm
+
+# Configuration HTTPS / Basic Auth locale (contient domaine et hash bcrypt)
+Caddyfile

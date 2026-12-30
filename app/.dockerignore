@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+build
+dist
+data
+tests
+playwright-report
+test-results
+coverage
+.git
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+tsconfig.tsbuildinfo

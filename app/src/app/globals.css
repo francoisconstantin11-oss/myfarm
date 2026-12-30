@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Charte graphique MyFarm Passion */
+  --color-foret: #1F5E3B;
+  --color-foret-dark: #16442A;
+  --color-foret-light: #E8F3EC;
+  --color-pousse: #52A447;
+  --color-pousse-light: #EAF6E8;
+  --color-bois: #B68656;
+  --color-bois-light: #F7EFE7;
+  --color-eau: #1E88A8;
+  --color-eau-light: #E6F4F8;
+  --color-ambre: #D98A2B;
+  --color-ambre-light: #FDF3E6;
+  --color-graine: #8B5CF6;
+  --color-graine-light: #F2EDFE;
+
+  /* Surfaces claires fort contraste (lisibilité plein soleil dans la serre) */
+  --color-surface: #F7F9F7;
+  --color-surface-card: #FFFFFF;
+  --color-border: #D8E2DC;
+  --color-ink: #16261E;
+  --color-ink-muted: #4C6357;
+
+  /* Palette unifiée des 6 états du plant + libre */
+  --color-etat-libre: #E5EBE7;
+  --color-etat-libre-ink: #4C6357;
+  --color-etat-seme: #D98A2B;
+  --color-etat-seme-bg: #FDF3E6;
+  --color-etat-germe: #1E88A8;
+  --color-etat-germe-bg: #E6F4F8;
+  --color-etat-croissance: #52A447;
+  --color-etat-croissance-bg: #EAF6E8;
+  --color-etat-recoltable: #1F5E3B;
+  --color-etat-recoltable-bg: #DCEEE3;
+  --color-etat-graines: #8B5CF6;
+  --color-etat-graines-bg: #F2EDFE;
+  --color-etat-arrache: #6B7280;
+  --color-etat-arrache-bg: #F3F4F6;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}

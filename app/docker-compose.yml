@@ -1,0 +1,95 @@
+services:
+  serre-backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: serre-aquaponique-backend
+    restart: unless-stopped
+    volumes:
+      - serre_data:/app/data
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      DATABASE_PATH: /app/data/serre.db
+      SEED_DEMO: "${SEED_DEMO:-false}"
+      AI_PROVIDER: "${AI_PROVIDER:-mock}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/occupation"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  serre-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: serre-aquaponique-myfarm
+    restart: unless-stopped
+    depends_on:
+      serre-backend:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      BACKEND_URL: http://serre-backend:8080
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/occupation').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------------------
+  # Profil optionnel HTTPS + Mot de passe partagé famille (Basic Auth) via Caddy
+  # ---------------------------------------------------------------------------
+  # 1. Créer un fichier ./Caddyfile à côté de ce docker-compose.yml :
+  #
+  #    serre.mon-domaine.fr {
+  #        basic_auth {
+  #            famille $2a$14$REMPLACER_PAR_HASH_BCRYPT
+  #        }
+  #        reverse_proxy serre-app:3000
+  #    }
+  #
+  # 2. Générer le hash bcrypt du mot de passe partagé :
+  #    docker run --rm caddy:2-alpine caddy hash-password --plaintext "votre-mot-de-passe"
+  #
+  # 3. Lancer avec le profil https :
+  #    docker compose --profile https up -d --build
+  # ---------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: serre-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      serre-app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  serre_data:
+  caddy_data:
+  caddy_config:

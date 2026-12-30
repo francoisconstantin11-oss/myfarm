@@ -1,0 +1,94 @@
+# Surcharge Production — Serre Aquaponique MyFarm Passion
+# Usage :
+#   docker compose -f deploy/docker-compose.base.yml -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build
+
+name: myfarm-prod
+
+services:
+  serre-backend:
+    container_name: myfarm-prod-backend
+    volumes:
+      - serre_data:/app/data
+      - ./backups/prod:/app/backups
+    environment:
+      SEED_DEMO: "${SEED_DEMO:-false}"
+      BACKUP_DIR: /app/backups
+      BACKUP_RETENTION: "${BACKUP_RETENTION:-30}"
+      AI_PROVIDER: "${AI_PROVIDER:-mock}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1}"
+
+  serre-app:
+    container_name: myfarm-prod-app
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+  serre-backup:
+    image: myfarm-serre-backend:latest
+    container_name: myfarm-prod-backup
+    restart: unless-stopped
+    depends_on:
+      serre-backend:
+        condition: service_healthy
+    volumes:
+      - serre_data:/app/data
+      - ./backups/prod:/app/backups
+    environment:
+      DATABASE_PATH: /app/data/serre.db
+      BACKUP_DIR: /app/backups
+      BACKUP_RETENTION: "${BACKUP_RETENTION:-30}"
+      BACKUP_INTERVAL_SECONDS: "${BACKUP_INTERVAL_SECONDS:-86400}"
+    entrypoint: ["/bin/sh", "-c"]
+    healthcheck:
+      disable: true
+    command:
+      - |
+        trap 'echo "[serre-backup] Arrêt demandé."; exit 0' TERM INT
+        INTERVAL="$${BACKUP_INTERVAL_SECONDS:-86400}"
+        KEEP="$${BACKUP_RETENTION:-30}"
+        echo "[serre-backup] Démarré (intervalle: $${INTERVAL}s, rétention: $${KEEP})."
+        while true; do
+          /usr/local/bin/serre-backend backup --keep "$${KEEP}" || echo "[serre-backup] Erreur lors de la sauvegarde" >&2
+          sleep "$${INTERVAL}" &
+          wait $$!
+        done
+    networks:
+      - serre_net
+
+  # ---------------------------------------------------------------------------
+  # Profil optionnel HTTPS + Basic Auth via Caddy
+  # Lancer avec : --profile https (nécessite un ./Caddyfile dans deploy/)
+  # ---------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: myfarm-prod-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      serre-app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - serre_net
+
+networks:
+  serre_net:
+    name: myfarm_prod_net
+
+volumes:
+  serre_data:
+    name: myfarm_prod_data
+  caddy_data:
+    name: myfarm_prod_caddy_data
+  caddy_config:
+    name: myfarm_prod_caddy_config

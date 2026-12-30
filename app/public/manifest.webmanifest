@@ -1,0 +1,19 @@
+{
+  "name": "Serre Aquaponique — MyFarm Passion",
+  "short_name": "Serre MyFarm",
+  "description": "Gestion complète de culture en serre aquaponique familiale MyFarm Passion : semis, plants, récoltes, planification et maintenance.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F9F7",
+  "theme_color": "#1F5E3B",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+# Artefacts de build Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Environnement local
+.env
+.env.*
+!.env.example
+
+# Bases SQLite locales éventuelles
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
