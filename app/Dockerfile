@@ -1,45 +1,48 @@
 # syntax=docker/dockerfile:1.7
-# Build multi-stage Node 22 (léger) pour le frontend Next.js 15 « Serre Aquaponique MyFarm Passion »
+# Build multi-stage (Next.js export statique + serveur HTTP Rust distroless)
+# pour le frontend « Serre Aquaponique MyFarm Passion »
 
-FROM node:22-slim AS deps
+FROM node:22-slim AS web-deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:22-slim AS builder
+FROM node:22-slim AS web-builder
 WORKDIR /app
 
-# rewrites() dans next.config.ts est évalué au moment du build Next.js
-ARG BACKEND_URL=http://serre-backend:8080
-ENV BACKEND_URL=$BACKEND_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY --from=web-deps /app/node_modules ./node_modules
+COPY package.json package-lock.json next.config.ts tsconfig.json postcss.config.mjs ./
+COPY public ./public
+COPY src ./src
 
 RUN npm run build
 
-FROM node:22-slim AS runner
+FROM rust:1-bookworm AS server-builder
+WORKDIR /usr/src/serre-frontend
+
+COPY server/Cargo.toml server/Cargo.lock* ./
+COPY server/src ./src
+
+RUN cargo build --release --locked 2>/dev/null || cargo build --release
+
+FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
 WORKDIR /app
 
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=server-builder /usr/src/serre-frontend/target/release/serre-frontend /usr/local/bin/serre-frontend
+COPY --from=web-builder /app/out /app/static
+
+ENV FRONTEND_HOST=0.0.0.0
 ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-
-RUN groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1001 --gid nodejs nextjs
-
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
+ENV STATIC_DIR=/app/static
+ENV BACKEND_URL=http://serre-backend:8080
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/api/occupation').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/usr/local/bin/serre-frontend", "healthcheck"]
 
-CMD ["node", "server.js"]
+ENTRYPOINT ["/usr/local/bin/serre-frontend"]
+CMD ["serve"]

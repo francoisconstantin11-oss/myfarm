@@ -8,6 +8,7 @@ tests
 playwright-report
 test-results
 coverage
+server/target
 .git
 .env
 .env.*

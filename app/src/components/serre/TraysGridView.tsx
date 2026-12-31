@@ -547,7 +547,7 @@ export function TraysGridView({ plateaux, onMutated }: TraysGridViewProps) {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <Link
-                        href={`/plants/${selectedAlveole.plantActif.id}`}
+                        href={`/plants/detail?id=${selectedAlveole.plantActif.id}`}
                         className="text-base font-bold text-[var(--color-foret)] hover:underline"
                       >
                         {selectedAlveole.plantActif.varieteNom}
@@ -623,7 +623,7 @@ export function TraysGridView({ plateaux, onMutated }: TraysGridViewProps) {
                     )}
 
                     {selectedAlveole.plantActif.etat === "germé" && (
-                      <Link href={`/plants/${selectedAlveole.plantActif.id}`}>
+                      <Link href={`/plants/detail?id=${selectedAlveole.plantActif.id}`}>
                         <Button variant="primary" size="sm">
                           Repiquer / Scinder
                         </Button>

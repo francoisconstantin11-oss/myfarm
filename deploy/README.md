@@ -23,15 +23,17 @@ Chaque environnement possède son propre projet Compose, ses conteneurs, son ré
 
 Pour personnaliser les ports ou variables sans modifier les fichiers exemples, copiez `deploy/.env.prod.example` vers `deploy/.env.prod` et `deploy/.env.recette.example` vers `deploy/.env.recette`.
 
-### Staging des versions backend (`BACKEND_VERSION`)
+### Staging des versions (`BACKEND_VERSION` et `FRONTEND_VERSION`)
 
-L'image backend n'utilise **jamais** le tag `latest` : chaque environnement épingle explicitement sa version via `BACKEND_VERSION` (ex. `myfarm-serre-backend:0.1.1`) dans son fichier `.env.<env>`.
+Les images backend (`myfarm-serre-backend`) et frontend (`myfarm-serre-app`) n'utilisent **jamais** le tag `latest` : chaque environnement épingle explicitement ses versions via `BACKEND_VERSION` et `FRONTEND_VERSION` (ex. `0.1.2`) dans son fichier `.env.<env>`.
 
-- Lors d'un build (`-Action build` ou `-Action up -Build`), `deploy.ps1` vérifie que `BACKEND_VERSION` correspond exactement à la version `[package]` de `backend/Cargo.toml` afin d'éviter d'écraser une version précédente.
+- Lors d'un build (`-Action build` ou `-Action up -Build`), `deploy.ps1` vérifie que :
+  - `BACKEND_VERSION` correspond exactement à la version `[package]` de `backend/Cargo.toml` ;
+  - `FRONTEND_VERSION` correspond exactement à la version `[package]` de `app/server/Cargo.toml`.
 - Workflow de staging recommandé :
-  1. Incrémenter `version` dans `backend/Cargo.toml` et mettre à jour `BACKEND_VERSION` dans `deploy/.env.recette`.
+  1. Incrémenter `version` dans `backend/Cargo.toml` et/ou `app/server/Cargo.toml` et reporter `BACKEND_VERSION` / `FRONTEND_VERSION` dans `deploy/.env.recette`.
   2. Construire et déployer en recette : `.\deploy\scripts\deploy.ps1 -Env recette -Action up -Build`.
-  3. Valider en recette (`http://127.0.0.1:3001`), puis reporter `BACKEND_VERSION` dans `deploy/.env.prod`.
+  3. Valider en recette (`http://127.0.0.1:3001`), puis reporter les versions dans `deploy/.env.prod`.
   4. Promouvoir en production (sans rebuild) : `.\deploy\scripts\deploy.ps1 -Env prod -Action up`.
 
 ---

@@ -49,10 +49,15 @@ if (-not (Test-Path -LiteralPath $ProdBackupDir)) {
     Write-Host "[INFO] Dossier de sauvegardes créé : $ProdBackupDir" -ForegroundColor Cyan
 }
 
-function Get-CargoBackendVersion {
-    $cargoToml = Join-Path $ProjectRoot "backend\Cargo.toml"
+function Get-CargoPackageVersion {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RelativeCargoTomlPath
+    )
+
+    $cargoToml = Join-Path $ProjectRoot $RelativeCargoTomlPath
     if (-not (Test-Path -LiteralPath $cargoToml)) {
-        throw "Fichier backend/Cargo.toml introuvable : $cargoToml"
+        throw "Fichier $RelativeCargoTomlPath introuvable : $cargoToml"
     }
 
     $inPackage = $false
@@ -67,6 +72,35 @@ function Get-CargoBackendVersion {
     }
 
     throw "Impossible de lire la version [package] dans $cargoToml."
+}
+
+function Assert-ImageVersion {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$EnvFile,
+
+        [Parameter(Mandatory = $true)]
+        [string]$TargetEnv,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Key,
+
+        [Parameter(Mandatory = $true)]
+        [string]$RelativeCargoTomlPath
+    )
+
+    $cargoVersion = Get-CargoPackageVersion -RelativeCargoTomlPath $RelativeCargoTomlPath
+    $envVersion = Get-EnvFileValue -EnvFile $EnvFile -Key $Key
+
+    if ([string]::IsNullOrWhiteSpace($envVersion)) {
+        throw "$Key absent dans $EnvFile (version $RelativeCargoTomlPath actuelle : $cargoVersion)."
+    }
+    if ($envVersion.ToLowerInvariant() -eq "latest") {
+        throw "Le tag 'latest' est interdit pour $Key dans $EnvFile ; utilisez une version explicite (ex. $cargoVersion)."
+    }
+    if (($Action -eq "build" -or ($Action -eq "up" -and $Build.IsPresent)) -and $envVersion -ne $cargoVersion) {
+        throw "Incohérence de version pour le build de '$TargetEnv' : $Key=$envVersion dans $EnvFile, mais $RelativeCargoTomlPath est en $cargoVersion. Mettez à jour $Key ou lancez sans -Build pour déployer l'image déjà construite."
+    }
 }
 
 function Get-EnvFileValue {
@@ -122,18 +156,8 @@ function Invoke-ComposeForEnv {
     }
 
     $envFile = Resolve-EnvFile -TargetEnv $TargetEnv
-    $cargoVersion = Get-CargoBackendVersion
-    $envBackendVersion = Get-EnvFileValue -EnvFile $envFile -Key "BACKEND_VERSION"
-
-    if ([string]::IsNullOrWhiteSpace($envBackendVersion)) {
-        throw "BACKEND_VERSION absent dans $envFile (version Cargo.toml actuelle : $cargoVersion)."
-    }
-    if ($envBackendVersion.ToLowerInvariant() -eq "latest") {
-        throw "Le tag 'latest' est interdit pour BACKEND_VERSION dans $envFile ; utilisez une version explicite (ex. $cargoVersion)."
-    }
-    if (($Action -eq "build" -or ($Action -eq "up" -and $Build.IsPresent)) -and $envBackendVersion -ne $cargoVersion) {
-        throw "Incohérence de version pour le build de '$TargetEnv' : BACKEND_VERSION=$envBackendVersion dans $envFile, mais backend/Cargo.toml est en $cargoVersion. Mettez à jour BACKEND_VERSION ou lancez sans -Build pour déployer l'image déjà construite."
-    }
+    Assert-ImageVersion -EnvFile $envFile -TargetEnv $TargetEnv -Key "BACKEND_VERSION" -RelativeCargoTomlPath "backend\Cargo.toml"
+    Assert-ImageVersion -EnvFile $envFile -TargetEnv $TargetEnv -Key "FRONTEND_VERSION" -RelativeCargoTomlPath "app\server\Cargo.toml"
 
     $projectName = "myfarm-$TargetEnv"
 

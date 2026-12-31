@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -89,11 +89,10 @@ function abbreviateVariete(name: string): string {
 }
 
 function PlantDetailContent() {
-  const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const toast = useToast();
 
-  const plantIdRaw = params?.id ?? "";
+  const plantIdRaw = searchParams.get("id") ?? "";
   const actionParam = searchParams.get("action");
 
   const [plant, setPlant] = useState<PlantEnrichi | null>(null);
@@ -163,7 +162,11 @@ function PlantDetailContent() {
     useState<TypeSemence>("fertile");
 
   const chargerPlant = useCallback(async () => {
-    if (!plantIdRaw) return;
+    if (!plantIdRaw) {
+      setLoading(false);
+      setError("Identifiant de plant manquant.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {

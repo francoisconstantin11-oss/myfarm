@@ -1035,7 +1035,7 @@ function RecoltesPageContent() {
                           <span>·</span>
                           {r.cibleType === "plant" && r.plantId ? (
                             <Link
-                              href={`/plants/${r.plantId}`}
+                              href={`/plants/detail?id=${r.plantId}`}
                               className="font-semibold text-[var(--color-foret)] hover:underline"
                             >
                               Plant #{r.plantId}
@@ -1256,7 +1256,7 @@ function RecoltesPageContent() {
                             <>
                               <span>·</span>
                               <Link
-                                href={`/plants/${g.plantId}`}
+                                href={`/plants/detail?id=${g.plantId}`}
                                 className="font-semibold text-[var(--color-foret)] hover:underline"
                               >
                                 Plant #{g.plantId}

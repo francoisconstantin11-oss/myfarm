@@ -759,7 +759,7 @@ function PlantsPageContent() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Link
-                            href={`/plants/${p.id}`}
+                            href={`/plants/detail?id=${p.id}`}
                             className="truncate text-base font-bold text-[var(--color-ink)] hover:text-[var(--color-foret)] hover:underline"
                           >
                             {p.varieteNom}
@@ -841,7 +841,7 @@ function PlantsPageContent() {
                       )}
 
                       {p.etat === "germé" && !repiquerVersId && (
-                        <Link href={`/plants/${p.id}?action=repiquer`}>
+                        <Link href={`/plants/detail?id=${p.id}&action=repiquer`}>
                           <Button
                             variant="primary"
                             size="xs"
@@ -910,7 +910,7 @@ function PlantsPageContent() {
                       )}
                     </div>
 
-                    <Link href={`/plants/${p.id}`}>
+                    <Link href={`/plants/detail?id=${p.id}`}>
                       <Button
                         variant="secondary"
                         size="xs"

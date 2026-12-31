@@ -448,7 +448,7 @@ export function TourElevationPanel({
                     <>
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <Link
-                          href={`/plants/${plant.id}`}
+                          href={`/plants/detail?id=${plant.id}`}
                           className="truncate text-sm font-semibold text-[var(--color-ink)] hover:text-[var(--color-foret)] hover:underline"
                         >
                           {plant.varieteNom}
@@ -550,7 +550,7 @@ export function TourElevationPanel({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <Link
-                      href={`/plants/${p.id}`}
+                      href={`/plants/detail?id=${p.id}`}
                       className="truncate text-sm font-semibold text-[var(--color-ink)] hover:text-[var(--color-foret)] hover:underline"
                     >
                       {p.varieteNom}

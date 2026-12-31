@@ -28,7 +28,7 @@ services:
       - "${APP_PORT:-3000}:3000"
 
   serre-backup:
-    image: myfarm-serre-backend:${BACKEND_VERSION:?BACKEND_VERSION doit être défini (ex. 0.1.1)}
+    image: myfarm-serre-backend:${BACKEND_VERSION:?BACKEND_VERSION doit être défini (ex. 0.1.2)}
     container_name: myfarm-prod-backup
     restart: unless-stopped
     depends_on:

@@ -315,7 +315,7 @@ export function BacZonesPanel({
                         className="flex items-center justify-between gap-2 rounded-lg bg-[var(--color-surface)] px-2.5 py-1.5 text-xs"
                       >
                         <Link
-                          href={`/plants/${p.id}`}
+                          href={`/plants/detail?id=${p.id}`}
                           className="truncate font-medium text-[var(--color-ink)] hover:text-[var(--color-foret)] hover:underline"
                         >
                           {p.varieteNom} ({p.cultureNom})

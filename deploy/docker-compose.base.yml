@@ -6,7 +6,7 @@ services:
     build:
       context: ../backend
       dockerfile: Dockerfile
-    image: myfarm-serre-backend:${BACKEND_VERSION:?BACKEND_VERSION doit être défini (ex. 0.1.1)}
+    image: myfarm-serre-backend:${BACKEND_VERSION:?BACKEND_VERSION doit être défini (ex. 0.1.2)}
     restart: unless-stopped
     environment:
       BACKEND_HOST: 0.0.0.0
@@ -25,30 +25,22 @@ services:
     build:
       context: ../app
       dockerfile: Dockerfile
-      args:
-        BACKEND_URL: http://serre-backend:8080
-    image: myfarm-serre-app:latest
+    image: myfarm-serre-app:${FRONTEND_VERSION:?FRONTEND_VERSION doit être défini (ex. 0.1.2)}
     restart: unless-stopped
     depends_on:
       serre-backend:
         condition: service_healthy
     environment:
-      NODE_ENV: production
+      FRONTEND_HOST: 0.0.0.0
       PORT: "3000"
-      HOSTNAME: 0.0.0.0
+      STATIC_DIR: /app/static
       BACKEND_URL: http://serre-backend:8080
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000/api/occupation').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-        ]
+      test: ["CMD", "/usr/local/bin/serre-frontend", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 10s
     networks:
       - serre_net
 
