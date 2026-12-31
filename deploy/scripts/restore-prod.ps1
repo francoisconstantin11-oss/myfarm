@@ -32,7 +32,28 @@ $BackupScript = Join-Path $PSScriptRoot "backup-prod.ps1"
 $DeployScript = Join-Path $PSScriptRoot "deploy.ps1"
 $ProdContainer = "myfarm-prod-backend"
 $ProdVolume = "myfarm_prod_data"
-$BackendImage = "myfarm-serre-backend:latest"
+
+function Get-BackendImageForEnv {
+    param([string]$TargetEnv)
+
+    $envFile = Join-Path $DeployDir ".env.$TargetEnv"
+    if (-not (Test-Path -LiteralPath $envFile)) {
+        $envFile = Join-Path $DeployDir ".env.$TargetEnv.example"
+    }
+    if (Test-Path -LiteralPath $envFile) {
+        foreach ($line in (Get-Content -LiteralPath $envFile)) {
+            if ($line -match '^\s*BACKEND_VERSION\s*=\s*(.+?)\s*$') {
+                $ver = $Matches[1].Trim().Trim('"').Trim("'")
+                if (-not [string]::IsNullOrWhiteSpace($ver) -and $ver.ToLowerInvariant() -ne "latest") {
+                    return "myfarm-serre-backend:$ver"
+                }
+            }
+        }
+    }
+    throw "BACKEND_VERSION introuvable ou invalide dans $envFile."
+}
+
+$BackendImage = Get-BackendImageForEnv -TargetEnv "prod"
 
 if (-not (Test-Path -LiteralPath $BackupFile -PathType Leaf)) {
     throw "Fichier de sauvegarde introuvable : $BackupFile"
@@ -78,9 +99,10 @@ function Test-ProdDbExistsInVolume {
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & docker run --rm --entrypoint /bin/sh `
+        & docker run --rm `
             -v "${VolumeName}:/app/data:ro" `
-            $BackendImage -c "test -s /app/data/serre.db" 1>$null 2>$null
+            -e "DATABASE_PATH=/app/data/serre.db" `
+            $BackendImage db-exists 1>$null 2>$null
         $code = $LASTEXITCODE
     }
     finally {
@@ -167,12 +189,11 @@ $backupSourceDir = Split-Path -Parent $ResolvedBackupFile
 $backupFileName = Split-Path -Leaf $ResolvedBackupFile
 
 Write-Host "[INFO] Copie de '$backupFileName' vers ${ProdVolume}:/app/data/serre.db..." -ForegroundColor Cyan
-& docker run --rm --entrypoint /bin/sh `
+& docker run --rm `
     -v "${ProdVolume}:/app/data" `
     -v "${backupSourceDir}:/restore:ro" `
-    $BackendImage `
-    -c 'cp "/restore/$1" /app/data/serre.db && rm -f /app/data/serre.db-wal /app/data/serre.db-shm && chmod 644 /app/data/serre.db' `
-    -- $backupFileName | Out-Host
+    -e "DATABASE_PATH=/app/data/serre.db" `
+    $BackendImage restore "/restore/$backupFileName" | Out-Host
 
 if ($LASTEXITCODE -ne 0) {
     throw "Échec de la copie de la base restaurée dans '$ProdVolume' (code : $LASTEXITCODE)."

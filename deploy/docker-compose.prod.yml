@@ -28,7 +28,7 @@ services:
       - "${APP_PORT:-3000}:3000"
 
   serre-backup:
-    image: myfarm-serre-backend:latest
+    image: myfarm-serre-backend:${BACKEND_VERSION:?BACKEND_VERSION doit être défini (ex. 0.1.1)}
     container_name: myfarm-prod-backup
     restart: unless-stopped
     depends_on:
@@ -42,20 +42,9 @@ services:
       BACKUP_DIR: /app/backups
       BACKUP_RETENTION: "${BACKUP_RETENTION:-30}"
       BACKUP_INTERVAL_SECONDS: "${BACKUP_INTERVAL_SECONDS:-86400}"
-    entrypoint: ["/bin/sh", "-c"]
     healthcheck:
       disable: true
-    command:
-      - |
-        trap 'echo "[serre-backup] Arrêt demandé."; exit 0' TERM INT
-        INTERVAL="$${BACKUP_INTERVAL_SECONDS:-86400}"
-        KEEP="$${BACKUP_RETENTION:-30}"
-        echo "[serre-backup] Démarré (intervalle: $${INTERVAL}s, rétention: $${KEEP})."
-        while true; do
-          /usr/local/bin/serre-backend backup --keep "$${KEEP}" || echo "[serre-backup] Erreur lors de la sauvegarde" >&2
-          sleep "$${INTERVAL}" &
-          wait $$!
-        done
+    command: ["backup-loop"]
     networks:
       - serre_net
 

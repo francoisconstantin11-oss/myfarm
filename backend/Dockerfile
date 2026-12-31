@@ -9,19 +9,16 @@ COPY Cargo.toml Cargo.lock* ./
 COPY migrations ./migrations
 COPY src ./src
 
-RUN cargo build --release --locked 2>/dev/null || cargo build --release
+RUN cargo build --release --locked 2>/dev/null || cargo build --release \
+  && mkdir -p /app/data /app/backups
 
-FROM debian:bookworm-slim AS runtime
-
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl \
-  && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/cc-debian12 AS runtime
 
 WORKDIR /app
 
 COPY --from=builder /usr/src/serre-backend/target/release/serre-backend /usr/local/bin/serre-backend
-
-RUN mkdir -p /app/data /app/backups
+COPY --from=builder /app/data /app/data
+COPY --from=builder /app/backups /app/backups
 
 ENV BACKEND_HOST=0.0.0.0
 ENV PORT=8080
@@ -31,7 +28,7 @@ ENV BACKUP_DIR=/app/backups
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/api/occupation || exit 1
+  CMD ["/usr/local/bin/serre-backend", "healthcheck"]
 
 ENTRYPOINT ["/usr/local/bin/serre-backend"]
 CMD ["serve"]

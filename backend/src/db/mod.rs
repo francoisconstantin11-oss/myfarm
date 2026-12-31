@@ -176,6 +176,68 @@ pub fn backup_database(
     Ok(dest_path)
 }
 
+/// Restores a SQLite database file from `source_path` into `dest_path`,
+/// removing stale `-wal` and `-shm` sidecar files.
+pub fn restore_database(source_path: &Path, dest_path: &Path) -> AppResult<()> {
+    let meta = std::fs::metadata(source_path).map_err(|e| {
+        AppError::validation(format!(
+            "Fichier source introuvable ({}) : {e}",
+            source_path.display()
+        ))
+    })?;
+
+    if !meta.is_file() || meta.len() == 0 {
+        return Err(AppError::validation(format!(
+            "Le fichier source est invalide ou vide : {}",
+            source_path.display()
+        )));
+    }
+
+    if let Some(parent) = dest_path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                AppError::internal(format!("Impossible de créer le dossier DB : {e}"))
+            })?;
+        }
+    }
+
+    std::fs::copy(source_path, dest_path).map_err(|e| {
+        AppError::internal(format!(
+            "Échec de la copie vers {} : {e}",
+            dest_path.display()
+        ))
+    })?;
+
+    for suffix in ["-wal", "-shm"] {
+        let mut sidecar = dest_path.as_os_str().to_os_string();
+        sidecar.push(suffix);
+        let sidecar_path = PathBuf::from(sidecar);
+        if let Err(e) = std::fs::remove_file(&sidecar_path) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(AppError::internal(format!(
+                    "Impossible de supprimer {} : {e}",
+                    sidecar_path.display()
+                )));
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dest_path, std::fs::Permissions::from_mode(0o644)).map_err(
+            |e| {
+                AppError::internal(format!(
+                    "Impossible de définir les permissions sur {} : {e}",
+                    dest_path.display()
+                ))
+            },
+        )?;
+    }
+
+    Ok(())
+}
+
 /// Runs `f` inside a SQLite SAVEPOINT (works both at top-level and nested inside another savepoint/transaction).
 pub fn with_savepoint<T>(
     conn: &Connection,
@@ -192,6 +254,58 @@ pub fn with_savepoint<T>(
             let _ = conn.execute_batch(&format!("ROLLBACK TO SAVEPOINT {name}; RELEASE SAVEPOINT {name}"));
             Err(err)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_database_copies_file_and_cleans_wal_shm() {
+        let base = std::env::temp_dir().join(format!(
+            "serre-restore-test-{}",
+            chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+
+        let src = base.join("snapshot.db");
+        let dst = base.join("data").join("serre.db");
+        let wal = base.join("data").join("serre.db-wal");
+        let shm = base.join("data").join("serre.db-shm");
+
+        std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+        std::fs::write(&src, b"SQLite format 3\0test-data").unwrap();
+        std::fs::write(&dst, b"old-db").unwrap();
+        std::fs::write(&wal, b"old-wal").unwrap();
+        std::fs::write(&shm, b"old-shm").unwrap();
+
+        restore_database(&src, &dst).unwrap();
+
+        assert_eq!(std::fs::read(&dst).unwrap(), b"SQLite format 3\0test-data");
+        assert!(!wal.exists());
+        assert!(!shm.exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn restore_database_rejects_empty_or_missing_source() {
+        let base = std::env::temp_dir().join(format!(
+            "serre-restore-err-{}",
+            chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+
+        let missing = base.join("missing.db");
+        let empty = base.join("empty.db");
+        let dst = base.join("serre.db");
+        std::fs::write(&empty, b"").unwrap();
+
+        assert!(restore_database(&missing, &dst).is_err());
+        assert!(restore_database(&empty, &dst).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

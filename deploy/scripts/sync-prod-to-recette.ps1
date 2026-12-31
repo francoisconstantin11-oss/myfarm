@@ -39,7 +39,28 @@ $BackupScript = Join-Path $PSScriptRoot "backup-prod.ps1"
 $DeployScript = Join-Path $PSScriptRoot "deploy.ps1"
 $RecetteContainer = "myfarm-recette-backend"
 $RecetteVolume = "myfarm_recette_data"
-$BackendImage = "myfarm-serre-backend:latest"
+
+function Get-BackendImageForEnv {
+    param([string]$TargetEnv)
+
+    $envFile = Join-Path $DeployDir ".env.$TargetEnv"
+    if (-not (Test-Path -LiteralPath $envFile)) {
+        $envFile = Join-Path $DeployDir ".env.$TargetEnv.example"
+    }
+    if (Test-Path -LiteralPath $envFile) {
+        foreach ($line in (Get-Content -LiteralPath $envFile)) {
+            if ($line -match '^\s*BACKEND_VERSION\s*=\s*(.+?)\s*$') {
+                $ver = $Matches[1].Trim().Trim('"').Trim("'")
+                if (-not [string]::IsNullOrWhiteSpace($ver) -and $ver.ToLowerInvariant() -ne "latest") {
+                    return "myfarm-serre-backend:$ver"
+                }
+            }
+        }
+    }
+    throw "BACKEND_VERSION introuvable ou invalide dans $envFile."
+}
+
+$BackendImage = Get-BackendImageForEnv -TargetEnv "recette"
 
 function Test-ContainerRunning {
     param([string]$ContainerName)
@@ -148,12 +169,11 @@ $snapshotDir = Split-Path -Parent $ResolvedSnapshot
 $snapshotName = Split-Path -Leaf $ResolvedSnapshot
 
 Write-Host "[INFO] Copie de '$snapshotName' vers ${RecetteVolume}:/app/data/serre.db..." -ForegroundColor Cyan
-& docker run --rm --entrypoint /bin/sh `
+& docker run --rm `
     -v "${RecetteVolume}:/app/data" `
     -v "${snapshotDir}:/snapshots:ro" `
-    $BackendImage `
-    -c 'cp "/snapshots/$1" /app/data/serre.db && rm -f /app/data/serre.db-wal /app/data/serre.db-shm && chmod 644 /app/data/serre.db' `
-    -- $snapshotName | Out-Host
+    -e "DATABASE_PATH=/app/data/serre.db" `
+    $BackendImage restore "/snapshots/$snapshotName" | Out-Host
 
 if ($LASTEXITCODE -ne 0) {
     throw "Échec de la copie du snapshot vers '$RecetteVolume' (code : $LASTEXITCODE)."

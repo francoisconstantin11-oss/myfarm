@@ -49,6 +49,44 @@ if (-not (Test-Path -LiteralPath $ProdBackupDir)) {
     Write-Host "[INFO] Dossier de sauvegardes créé : $ProdBackupDir" -ForegroundColor Cyan
 }
 
+function Get-CargoBackendVersion {
+    $cargoToml = Join-Path $ProjectRoot "backend\Cargo.toml"
+    if (-not (Test-Path -LiteralPath $cargoToml)) {
+        throw "Fichier backend/Cargo.toml introuvable : $cargoToml"
+    }
+
+    $inPackage = $false
+    foreach ($line in (Get-Content -LiteralPath $cargoToml)) {
+        if ($line -match '^\s*\[(.+?)\]\s*$') {
+            $inPackage = ($Matches[1].Trim() -eq 'package')
+            continue
+        }
+        if ($inPackage -and $line -match '^\s*version\s*=\s*"([^"]+)"') {
+            return $Matches[1].Trim()
+        }
+    }
+
+    throw "Impossible de lire la version [package] dans $cargoToml."
+}
+
+function Get-EnvFileValue {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$EnvFile,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Key
+    )
+
+    foreach ($line in (Get-Content -LiteralPath $EnvFile)) {
+        if ($line -match "^\s*$Key\s*=\s*(.+?)\s*$") {
+            return $Matches[1].Trim().Trim('"').Trim("'")
+        }
+    }
+
+    return $null
+}
+
 function Resolve-EnvFile {
     param(
         [Parameter(Mandatory = $true)]
@@ -84,6 +122,19 @@ function Invoke-ComposeForEnv {
     }
 
     $envFile = Resolve-EnvFile -TargetEnv $TargetEnv
+    $cargoVersion = Get-CargoBackendVersion
+    $envBackendVersion = Get-EnvFileValue -EnvFile $envFile -Key "BACKEND_VERSION"
+
+    if ([string]::IsNullOrWhiteSpace($envBackendVersion)) {
+        throw "BACKEND_VERSION absent dans $envFile (version Cargo.toml actuelle : $cargoVersion)."
+    }
+    if ($envBackendVersion.ToLowerInvariant() -eq "latest") {
+        throw "Le tag 'latest' est interdit pour BACKEND_VERSION dans $envFile ; utilisez une version explicite (ex. $cargoVersion)."
+    }
+    if (($Action -eq "build" -or ($Action -eq "up" -and $Build.IsPresent)) -and $envBackendVersion -ne $cargoVersion) {
+        throw "Incohérence de version pour le build de '$TargetEnv' : BACKEND_VERSION=$envBackendVersion dans $envFile, mais backend/Cargo.toml est en $cargoVersion. Mettez à jour BACKEND_VERSION ou lancez sans -Build pour déployer l'image déjà construite."
+    }
+
     $projectName = "myfarm-$TargetEnv"
 
     $composeArgs = New-Object System.Collections.Generic.List[string]

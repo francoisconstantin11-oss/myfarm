@@ -6,14 +6,14 @@ services:
     build:
       context: ../backend
       dockerfile: Dockerfile
-    image: myfarm-serre-backend:latest
+    image: myfarm-serre-backend:${BACKEND_VERSION:?BACKEND_VERSION doit être défini (ex. 0.1.1)}
     restart: unless-stopped
     environment:
       BACKEND_HOST: 0.0.0.0
       PORT: "8080"
       DATABASE_PATH: /app/data/serre.db
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/occupation"]
+      test: ["CMD", "/usr/local/bin/serre-backend", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3

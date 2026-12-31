@@ -21,6 +21,18 @@ cargo run -- seed --demo
 
 # Sauvegarde à chaud SQLite (compatible WAL) avec rotation (30 par défaut)
 cargo run -- backup --keep 30
+
+# Boucle de sauvegarde périodique (utilisée par le conteneur serre-backup)
+cargo run -- backup-loop --interval 86400 --keep 30
+
+# Restaurer un fichier .db vers DATABASE_PATH (et nettoyer -wal / -shm)
+cargo run -- restore chemin/vers/sauvegarde.db
+
+# Vérifier l'existence d'une base SQLite non vide (code sortie 0/1)
+cargo run -- db-exists
+
+# Vérifier la disponibilité HTTP locale (utilisé par le HEALTHCHECK Docker)
+cargo run -- healthcheck
 ```
 
 ## Variables d'environnement

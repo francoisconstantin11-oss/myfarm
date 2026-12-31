@@ -24,7 +24,28 @@ $DeployDir = Split-Path -Parent $PSScriptRoot
 $BackupDir = Join-Path $DeployDir "backups\prod"
 $ProdContainer = "myfarm-prod-backend"
 $ProdVolume = "myfarm_prod_data"
-$BackendImage = "myfarm-serre-backend:latest"
+
+function Get-BackendImageForEnv {
+    param([string]$TargetEnv)
+
+    $envFile = Join-Path $DeployDir ".env.$TargetEnv"
+    if (-not (Test-Path -LiteralPath $envFile)) {
+        $envFile = Join-Path $DeployDir ".env.$TargetEnv.example"
+    }
+    if (Test-Path -LiteralPath $envFile) {
+        foreach ($line in (Get-Content -LiteralPath $envFile)) {
+            if ($line -match '^\s*BACKEND_VERSION\s*=\s*(.+?)\s*$') {
+                $ver = $Matches[1].Trim().Trim('"').Trim("'")
+                if (-not [string]::IsNullOrWhiteSpace($ver) -and $ver.ToLowerInvariant() -ne "latest") {
+                    return "myfarm-serre-backend:$ver"
+                }
+            }
+        }
+    }
+    throw "BACKEND_VERSION introuvable ou invalide dans $envFile."
+}
+
+$BackendImage = Get-BackendImageForEnv -TargetEnv "prod"
 
 if (-not (Test-Path -LiteralPath $BackupDir)) {
     New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
